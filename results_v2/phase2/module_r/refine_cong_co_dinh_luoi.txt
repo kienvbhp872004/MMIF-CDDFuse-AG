@@ -1,0 +1,6 @@
+72 slices, 81 pairs, 47s; metrics ['EN', 'SD', 'SF', 'MI', 'SCD', 'VIF', 'Qabf', 'SSIM']
+one pair for all modalities: best 15/24 at source x0.0, MRI x0.05, worst cell -0.5%
+CT    best 5/8 at source x0.0, MRI x0.05: EN +0.02 SD +0.32 SF +0.01 MI -0.10 SCD +1.20 VIF +0.05 Qabf -0.01 SSIM -0.04 | pairs with 8/8: 0, with 7/8: 0
+PET   best 5/8 at source x0.05, MRI x0.0: EN -0.01 SD +0.26 SF -0.08 MI +0.02 SCD +0.97 VIF +0.02 Qabf -0.11 SSIM +0.01 | pairs with 8/8: 0, with 7/8: 0
+SPECT best 6/8 at source x0.0, MRI x0.05: EN +0.08 SD +0.80 SF +0.82 MI +0.09 SCD +4.33 VIF +0.00 Qabf -0.01 SSIM -0.07 | pairs with 8/8: 0, with 7/8: 0
+best pair picked separately for each modality: 16/24, 47s

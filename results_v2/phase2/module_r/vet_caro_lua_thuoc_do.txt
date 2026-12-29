@@ -1,0 +1,5 @@
+ảnh sạch     SF   1.12 | NABF 0.00000 | Qabf 0.5667
+có vết caro  SF  56.47 | NABF 0.00029 | Qabf 0.5667
+
+Hàng điểm ảnh [100, 180, 100, 180, 100] tại điểm 180 đầu tiên:
+  Sobel (phải trừ trái): 0   SF (hai điểm kề nhau): 80   phần chặn mới (-1, 2, -1)/4: 40

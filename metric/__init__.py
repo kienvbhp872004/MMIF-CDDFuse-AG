@@ -6,6 +6,7 @@ from .fmi import fmi
 from .ncie import ncie
 from .Nabf import nabf
 from .scd import scd
+from .vif import vif
 
 # Matlab / Standard counterparts
 from .mutual_information import mutual_information
