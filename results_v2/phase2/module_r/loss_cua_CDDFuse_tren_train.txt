@@ -1,0 +1,11 @@
+(735, 5, 256, 256) {'CT': 160, 'PET': 242, 'SPECT': 333}
+
+loss with target max: total = |F - target| + 10 x |grad F - max grad|   (intensity part; gradient part x10)
+  CT    (80 slices) copy MRI 1.938 (0.130+1.807) | copy source 1.633 (0.038+1.595) | max(MRI, source) 1.364 (0.000+1.364) | average 2.327 (0.084+2.243) | M+S-MS 1.712 (0.038+1.674) | CDDFuse (official) 1.058 (0.030+1.027)  -> lowest: CDDFuse (official); copy MRI beats CDDFuse on 0% of slices
+  PET   (121 slices) copy MRI 0.455 (0.023+0.432) | copy source 4.842 (0.171+4.671) | max(MRI, source) 0.687 (0.000+0.687) | average 2.976 (0.097+2.879) | M+S-MS 1.012 (0.030+0.982) | CDDFuse (official) 0.632 (0.016+0.615)  -> lowest: copy MRI; copy MRI beats CDDFuse on 100% of slices
+  SPECT (167 slices) copy MRI 0.214 (0.020+0.194) | copy source 2.451 (0.072+2.379) | max(MRI, source) 0.614 (0.000+0.614) | average 1.597 (0.046+1.551) | M+S-MS 0.745 (0.042+0.703) | CDDFuse (official) 0.330 (0.022+0.308)  -> lowest: copy MRI; copy MRI beats CDDFuse on 99% of slices
+
+loss with target saliency: total = |F - target| + 10 x |grad F - max grad|   (intensity part; gradient part x10)
+  CT    (80 slices) copy MRI 1.857 (0.050+1.807) | copy source 1.713 (0.118+1.595) | max(MRI, source) 1.470 (0.106+1.364) | average 2.304 (0.061+2.243) | M+S-MS 1.818 (0.143+1.674) | CDDFuse (official) 1.114 (0.087+1.027)  -> lowest: CDDFuse (official); copy MRI beats CDDFuse on 2% of slices
+  PET   (121 slices) copy MRI 0.467 (0.035+0.432) | copy source 4.830 (0.159+4.671) | max(MRI, source) 0.726 (0.038+0.687) | average 2.950 (0.072+2.879) | M+S-MS 1.050 (0.068+0.982) | CDDFuse (official) 0.657 (0.042+0.615)  -> lowest: copy MRI; copy MRI beats CDDFuse on 100% of slices
+  SPECT (167 slices) copy MRI 0.216 (0.022+0.194) | copy source 2.449 (0.070+2.379) | max(MRI, source) 0.641 (0.027+0.614) | average 1.582 (0.030+1.551) | M+S-MS 0.772 (0.069+0.703) | CDDFuse (official) 0.333 (0.025+0.308)  -> lowest: copy MRI; copy MRI beats CDDFuse on 99% of slices
