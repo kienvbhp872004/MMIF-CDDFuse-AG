@@ -172,7 +172,7 @@ Các ảnh này được tạo theo quy trình cũ. CDDFuse trong hình là bả
 
 ## 3. Cài đặt
 
-Đã chạy với Python 3.11 và PyTorch 2.1 (CUDA 12.1) trên máy cá nhân, và trên Kaggle với GPU Tesla T4.
+ReSkipFuse được huấn luyện trên Kaggle (PyTorch 2.11, GPU Tesla T4) và chạy lại trên máy cá nhân (PyTorch 2.1, Python 3.11). Lệnh dưới đây cài PyTorch 2.5.1 cho CUDA 12.1.
 
 ```bash
 git clone https://github.com/kienvbhp872004/MMIF-CDDFuse-AG.git
