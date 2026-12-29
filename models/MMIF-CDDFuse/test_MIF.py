@@ -2,6 +2,7 @@ from net import Restormer_Encoder, Restormer_Decoder, BaseFeatureExtraction, Det
 import os
 import numpy as np
 from utils.Evaluator import Evaluator
+from skimage.metrics import structural_similarity
 import torch
 import torch.nn as nn
 from utils.img_read_save import img_save,image_read_cv2
@@ -56,10 +57,12 @@ for dataset_name in ["MRI_CT","MRI_PET","MRI_SPECT"]:
                     data_Fuse, _ = Decoder(None, feature_F_B, feature_F_D)
                 data_Fuse=(data_Fuse-torch.min(data_Fuse))/(torch.max(data_Fuse)-torch.min(data_Fuse))
                 fi = np.squeeze((data_Fuse * 255).cpu().numpy())
+                fi = np.floor(fi.astype(np.float64) + 0.499999999).astype(np.uint8)  # rounding done by the old imageio of the paper; new versions refuse float images
                 img_save(fi, img_name.split(sep='.')[0], test_out_folder)
         eval_folder=test_out_folder  
         ori_img_folder=test_folder
 
+        # data_range=2: default of scikit-image 0.19.2 (used in the paper) for float images; new versions require it
         metric_result = np.zeros((8))
         for img_name in os.listdir(os.path.join(ori_img_folder,dataset_name.split('_')[0])):
                 ir = image_read_cv2(os.path.join(ori_img_folder,dataset_name.split('_')[1], img_name), 'GRAY')
@@ -68,9 +71,9 @@ for dataset_name in ["MRI_CT","MRI_PET","MRI_SPECT"]:
                 metric_result += np.array([Evaluator.EN(fi), Evaluator.SD(fi)
                                             , Evaluator.SF(fi), Evaluator.MI(fi, ir, vi)
                                             , Evaluator.SCD(fi, ir, vi), Evaluator.VIFF(fi, ir, vi)
-                                            , Evaluator.Qabf(fi, ir, vi), Evaluator.SSIM(fi, ir, vi)])
+                                            , Evaluator.Qabf(fi, ir, vi), sum(structural_similarity(fi, x, data_range=2) for x in (ir, vi))])
 
-        metric_result /= len(os.listdir(eval_folder))
+        metric_result /= len(os.listdir(os.path.join(ori_img_folder,dataset_name.split('_')[0])))
         
         print(model_name+'\t'+str(np.round(metric_result[0], 2))+'\t'
                 +str(np.round(metric_result[1], 2))+'\t'

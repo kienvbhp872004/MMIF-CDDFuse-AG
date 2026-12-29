@@ -62,14 +62,37 @@ def _build_any_variant(variant_name: str):
 # ═══════════════════════════════════════════════════════════════════════
 #  Load Model
 # ═══════════════════════════════════════════════════════════════════════
+def detect_residual(checkpoint: dict, ckpt_path) -> str:
+    """Ảnh mà decoder cộng vào đầu ra lúc train. Lúc chấm phải cộng đúng ảnh đó.
+
+    Chấm sai chế độ làm SCD tụt xuống âm (xem docs/reports/BAO_CAO_ReSkipFuse.md mục 2).
+    """
+    if 'residual_mode' in checkpoint:
+        return checkpoint['residual_mode']
+    if 'args' in checkpoint:          # train_MIF.py, train_asymmetric.py: decoder(src, ...)
+        return 'src'
+    if 'GatedB' in checkpoint:        # variants/train.py: decoder(mri, ...)
+        return 'mri'
+    if Path(ckpt_path).name == 'CDDFuse_MIF.pth':   # checkpoint gốc của tác giả
+        return 'none'
+    raise ValueError(f"Cannot tell which decoder residual {ckpt_path} was trained with. "
+                     f"Pass --residual none|src|mri explicitly.")
+
+
 class CDDFuseModel(nn.Module):
-    def __init__(self, device, variant: str = None):
-        """variant: tên variant (ví dụ 'FuseRule-Gated'). None = baseline (sum)."""
+    def __init__(self, device, variant: str = None, residual: str = 'auto', residual_scale: float = 1.0):
+        """variant: tên variant (ví dụ 'FuseRule-Gated'). None = baseline (sum).
+
+        residual: 'auto' | 'none' | 'src' | 'mri' — ảnh decoder cộng vào đầu ra, nhân với residual_scale.
+        """
         super().__init__()
+        self.residual = residual
+        self.residual_scale = residual_scale
         self.encoder = Restormer_Encoder().to(device)
         self.decoder = Restormer_Decoder().to(device)
         self.base_fuse = BaseFeatureExtraction(dim=64, num_heads=8).to(device)
         self.detail_fuse = DetailFeatureExtraction(num_layers=1).to(device)
+        self.refine = None                  # mô-đun tinh chỉnh của ReSkipFuse, chỉ có khi checkpoint chứa 'RefineHead'
         self.variant_name = variant
         self.is_asym = _is_asym(variant)
         if variant:
@@ -83,6 +106,15 @@ class CDDFuseModel(nn.Module):
 
     def load_weights(self, ckpt_path):
         checkpoint = torch.load(ckpt_path, map_location=self.device)
+        if 'RefineHead' in checkpoint:
+            sys.path.insert(0, str(Path(__file__).resolve().parent / 'module_r'))
+            from refine import RefineHead
+            self.residual = 'none'          # mô-đun tinh chỉnh được train trên ảnh của CDDFuse gốc
+            keys = ('inputs', 'width', 'start', 'form', 'levels', 'kernel', 'whole')
+            self.refine = RefineHead(**{k: v for k, v in checkpoint['args'].items() if k in keys}).to(self.device).eval()
+            self.refine.load_state_dict(checkpoint['RefineHead'])
+        if self.residual == 'auto':
+            self.residual = detect_residual(checkpoint, ckpt_path)
 
         # Keys in the PTH might have 'module.' if saved with DataParallel
         def fix_state_dict(state_dict):
@@ -126,9 +158,9 @@ class CDDFuseModel(nn.Module):
             self.gated_b.eval()
             self.gated_d.eval()
         tag = f"variant={self.variant_name}" if self.variant_name else "baseline"
-        print(f"  [CDDFuse] Loaded weights from {ckpt_path} ({tag})")
+        print(f"  [CDDFuse] Loaded weights from {ckpt_path} ({tag}, residual={self.residual} x{self.residual_scale:g})")
 
-    def fuse(self, t_ir, t_vis, use_mif_logic=True):
+    def fuse(self, t_ir, t_vis):
         with torch.no_grad():
             f_v_b, f_v_d, _ = self.encoder(t_vis)
             f_i_b, f_i_d, _ = self.encoder(t_ir)
@@ -140,15 +172,16 @@ class CDDFuseModel(nn.Module):
                 f_f_b = self.base_fuse(f_v_b + f_i_b)
                 f_f_d = self.detail_fuse(f_v_d + f_i_d)
             
-            if use_mif_logic:
-                # Based on test_MIF.py Line 56
-                fused, _ = self.decoder(None, f_f_b, f_f_d)
-            else:
-                # Based on test_MIF.py Line 54 (IVF logic)
-                fused, _ = self.decoder(t_ir + t_vis, f_f_b, f_f_d)
-                
+            residual = {'none': None, 'src': t_vis, 'mri': t_ir}[self.residual]
+            if residual is not None:
+                residual = self.residual_scale * residual
+            fused, _ = self.decoder(residual, f_f_b, f_f_d)
+
             # Normalization like in test_MIF.py
             fused = (fused - torch.min(fused)) / (torch.max(fused) - torch.min(fused) + 1e-8)
+            if self.refine is not None:     # nhận ảnh 8 bit như lúc train
+                fused = self.refine(t_ir, t_vis, torch.floor(fused * 255) / 255)
+                fused = (fused - torch.min(fused)) / (torch.max(fused) - torch.min(fused) + 1e-8)
             return fused
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -238,6 +271,10 @@ def main():
     parser.add_argument('--device', type=str, default='auto')
     parser.add_argument('--variant', type=str, default=None,
                         help="Variant name (e.g. 'FuseRule-Gated'). Omit for baseline CDDFuse.")
+    parser.add_argument('--residual', choices=['auto', 'none', 'src', 'mri'], default='auto',
+                        help="Image the decoder adds to its output. Must match training; 'auto' infers it from the checkpoint.")
+    parser.add_argument('--residual_scale', type=float, default=1.0,
+                        help="Multiplier (lambda) on the residual. No effect with --residual none.")
     parser.add_argument('--save_perimage', action='store_true',
                         help="Dump per-image metrics to <out_dir>/perimage/<model>_<modal>_perimage.csv")
     args = parser.parse_args()
@@ -272,7 +309,7 @@ def main():
     print(f"[INFO] Evaluating {len(pairs)} pairs for {args.modal}")
 
     # Load Model
-    model = CDDFuseModel(device, variant=args.variant)
+    model = CDDFuseModel(device, variant=args.variant, residual=args.residual, residual_scale=args.residual_scale)
     model.load_weights(args.ckpt)
 
     all_rows = []
@@ -318,7 +355,7 @@ def main():
 
     # Save CSV & JSON
     with open(out_dir / f'{model_tag}_{args.modal}_summary_{timestamp}.json', 'w') as f:
-        json.dump(summary_data, f, indent=2)
+        json.dump({**summary_data, 'residual': model.residual, 'residual_scale': model.residual_scale}, f, indent=2)
 
     csv_path = out_dir / f'{model_tag}_summary.csv'
     file_exists = csv_path.exists()
